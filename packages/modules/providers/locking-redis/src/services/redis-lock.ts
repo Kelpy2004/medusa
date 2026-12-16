@@ -196,11 +196,10 @@ export class RedisLockingProvider implements ILockingProvider {
     } catch (error) {
       // The acquire loop can be mid-`SET` when the timeout fires, and then
       // takes keys no job is going to use. Hand them back rather than leaving
-      // them locked for a whole lease.
-      void acquisition.then(
-        () => this.release(keys, { ownerId }),
-        () => {}
-      )
+      // them locked for a whole lease. An acquisition that gave up can still
+      // hold the keys it took before that, so this runs on both outcomes.
+      const releaseTaken = () => this.release(keys, { ownerId })
+      void acquisition.then(releaseTaken, releaseTaken)
 
       throw error
     }
@@ -337,7 +336,9 @@ export class RedisLockingProvider implements ILockingProvider {
     const ownerId = args?.ownerId ?? "*"
     const awaitQueue = args?.awaitQueue ?? false
 
-    const acquirePromises = keys.map(async (key) => {
+    // One key at a time in a fixed order, so two callers can never each hold a
+    // key the other is waiting for.
+    for (const key of [...new Set(keys)].sort()) {
       const errMessage = `Failed to acquire lock for key "${key}"`
       const keyName = this.getKeyName(key)
 
@@ -374,9 +375,7 @@ export class RedisLockingProvider implements ILockingProvider {
       }
 
       await acquireLock()
-    })
-
-    await promiseAll(acquirePromises)
+    }
   }
 
   async release(
