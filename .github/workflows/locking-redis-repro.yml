@@ -43,7 +43,10 @@ jobs:
 
       - run: yarn build
 
-      - run: yarn workspace @medusajs/locking-redis test:integration
+      - run: yarn workspace @medusajs/locking-redis test
+
+      - if: ${{ !cancelled() }}
+        run: yarn workspace @medusajs/locking-redis test:integration
         env:
           DB_PASSWORD: postgres
           DB_USERNAME: postgres
