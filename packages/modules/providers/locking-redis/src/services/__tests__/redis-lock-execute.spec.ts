@@ -250,4 +250,57 @@ describe("RedisLockingProvider - execute", () => {
       expect.any(String)
     )
   })
+
+  it("should release the keys it took when the acquisition gives up after the timeout", async () => {
+    redisClientMock.acquireLock.mockResolvedValueOnce(1).mockResolvedValue(0)
+
+    let fireTimeout: () => void
+    let endRetryWait: () => void
+    delayMock
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          fireTimeout = () => resolve(undefined)
+        })
+      )
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          endRetryWait = () => resolve(undefined)
+        })
+      )
+
+    const executing = provider
+      .execute(["a", "b"], async () => {}, { timeout: 1 })
+      .catch((error) => error)
+
+    await settle()
+    fireTimeout!()
+
+    const error = await executing
+    expect(error.message).toEqual("Timed-out acquiring lock.")
+
+    // "b" is still taken, so the acquisition only gives up once its retry
+    // wait ends and it sees the cancellation
+    endRetryWait!()
+    await settle()
+
+    expect(redisClientMock.releaseLock).toHaveBeenCalledWith(
+      "test:a",
+      expect.any(String)
+    )
+  })
+
+  it("should take the keys one at a time in a fixed order", async () => {
+    redisClientMock.acquireLock.mockReturnValue(new Promise(() => {}))
+
+    void provider.execute(["b", "a"], async () => {}).catch(() => {})
+    await settle()
+
+    expect(redisClientMock.acquireLock).toHaveBeenCalledTimes(1)
+    expect(redisClientMock.acquireLock).toHaveBeenCalledWith(
+      "test:a",
+      expect.any(String),
+      60,
+      true
+    )
+  })
 })
