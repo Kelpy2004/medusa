@@ -43,7 +43,19 @@ jobs:
 
       - run: yarn build
 
-      - run: yarn workspace @medusajs/locking-redis test
+      - name: Lint and format check
+        run: |
+          files="packages/modules/providers/locking-redis/src/services/redis-lock.ts
+          packages/modules/providers/locking-redis/src/services/__tests__/redis-lock-execute.spec.ts
+          packages/modules/providers/locking-redis/integration-tests/__tests__/index.spec.ts"
+          status=0
+          yarn lint:path $files || status=1
+          yarn eslint --config eslint.medusa.mjs $files || status=1
+          yarn prettier --check $files .changeset/locking-redis-multi-key-deadlock.md || status=1
+          exit $status
+
+      - if: ${{ !cancelled() }}
+        run: yarn workspace @medusajs/locking-redis test
 
       - if: ${{ !cancelled() }}
         run: yarn workspace @medusajs/locking-redis test:integration
