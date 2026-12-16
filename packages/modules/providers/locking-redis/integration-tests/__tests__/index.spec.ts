@@ -260,5 +260,45 @@ moduleIntegrationTestRunner<ILockingModule>({
 
       expect(result).toEqual("done")
     })
+
+    it("should not keep the keys of an execute that timed out", async () => {
+      await service.acquire("timed_out_b", {
+        ownerId: "someone_else",
+        expire: 30,
+      })
+
+      await expect(
+        service.execute(["timed_out_a", "timed_out_b"], async () => {}, {
+          timeout: 1,
+        })
+      ).rejects.toThrow("Timed-out acquiring lock.")
+
+      await service.release("timed_out_b", { ownerId: "someone_else" })
+
+      // the timed-out execute hands its keys back in the background, after its
+      // retry loop has noticed the cancellation
+      await setTimeout(1500)
+
+      await expect(
+        service.acquire("timed_out_a", { ownerId: "someone_else" })
+      ).resolves.toBeUndefined()
+
+      await service.release("timed_out_a", { ownerId: "someone_else" })
+    }, 10000)
+
+    it("should run every job when callers lock the same keys in the same order", async () => {
+      const results = await promiseAll(
+        Array.from({ length: 20 }, () =>
+          service
+            .execute(["same_order_a", "same_order_b"], () => setTimeout(10))
+            .then(
+              () => "done",
+              (error) => error.message
+            )
+        )
+      )
+
+      expect(results.filter((result) => result !== "done")).toEqual([])
+    }, 15000)
   },
 })
