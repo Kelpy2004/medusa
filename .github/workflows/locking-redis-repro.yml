@@ -1,0 +1,49 @@
+name: locking-redis integration tests
+on:
+  push:
+    branches:
+      - fix/redis-lock-deadlock
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 1s
+          --health-timeout 10s
+          --health-retries 10
+        ports:
+          - 6379:6379
+      postgres:
+        image: postgres
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_USER: postgres
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 1s
+          --health-timeout 10s
+          --health-retries 10
+        ports:
+          - 5432:5432
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - run: corepack enable
+
+      - run: yarn install --immutable --inline-builds
+
+      - run: yarn build
+
+      - run: yarn workspace @medusajs/locking-redis test:integration
+        env:
+          DB_PASSWORD: postgres
+          DB_USERNAME: postgres
