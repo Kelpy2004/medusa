@@ -216,6 +216,90 @@ describe("Remote Link", function () {
     )
   })
 
+  describe("when the modules are not in the order of the link definition", () => {
+    const reversedLink = {
+      inventoryService: {
+        inventory_item_id: "inv_123",
+      },
+      productService: {
+        variant_id: "var_123",
+      },
+    }
+
+    beforeEach(() => {
+      jest.clearAllMocks()
+    })
+
+    it("Should dismiss the link", async function () {
+      const remoteLink = new Link(allModules as any)
+
+      await remoteLink.dismiss(reversedLink)
+
+      expect(ProductInventoryLinkModule.dismiss).toHaveBeenCalledWith(
+        [["var_123", "inv_123"]],
+        undefined,
+        {}
+      )
+    })
+
+    it("Should create the link", async function () {
+      const remoteLink = new Link(allModules as any)
+
+      await remoteLink.create(reversedLink)
+
+      expect(ProductInventoryLinkModule.create).toHaveBeenCalledWith(
+        [["var_123", "inv_123"]],
+        undefined,
+        undefined,
+        {}
+      )
+    })
+
+    it("Should prefer the link defined in the given order when both directions exist", async function () {
+      const [productRelationship, inventoryRelationship] =
+        ProductInventoryLinkModule.__joinerConfig.relationships
+      const InventoryProductLinkModule = {
+        ...ProductInventoryLinkModule,
+        __definition: {
+          ...ProductInventoryLinkModule.__definition,
+          key: "inventoryItemProductVariantLink",
+        },
+        __joinerConfig: {
+          ...ProductInventoryLinkModule.__joinerConfig,
+          serviceName: "inventoryItemProductVariantLink",
+          relationships: [inventoryRelationship, productRelationship],
+        },
+        dismiss: jest.fn(async () => []),
+      }
+      const remoteLink = new Link([
+        ...allModules,
+        InventoryProductLinkModule,
+      ] as any)
+
+      await remoteLink.dismiss(reversedLink)
+
+      expect(InventoryProductLinkModule.dismiss).toHaveBeenCalledWith(
+        [["inv_123", "var_123"]],
+        undefined,
+        {}
+      )
+      expect(ProductInventoryLinkModule.dismiss).not.toHaveBeenCalled()
+    })
+
+    it("Should still throw when no link is defined between the modules", async function () {
+      const remoteLink = new Link(allModules as any)
+
+      await expect(
+        remoteLink.dismiss({
+          stockLocationService: { stock_location_id: "loc_123" },
+          productService: { variant_id: "var_123" },
+        })
+      ).rejects.toThrow(
+        "Module to type stockLocationService and productService by keys stock_location_id and variant_id was not found"
+      )
+    })
+  })
+
   it("Should call delete in cascade all the modules involved in the link", async function () {
     const remoteLink = new Link(allModules as any)
 

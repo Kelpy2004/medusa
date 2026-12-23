@@ -379,10 +379,21 @@ export class Link {
 
   private getLinkDataConfig(link: LinkDefinition): LinkDataConfig {
     const moduleNames = Object.keys(link).filter((attr) => attr !== "data")
-    const [moduleA, moduleB] = moduleNames
+    let [moduleA, moduleB] = moduleNames
+    const keyOf = (moduleName: string) =>
+      Object.keys(link[moduleName]).join(",")
+
+    // jsonb doesn't keep key order, so links from a stored workflow can come back reversed
+    if (
+      !this.getLinkModule(moduleA, keyOf(moduleA), moduleB, keyOf(moduleB)) &&
+      this.getLinkModule(moduleB, keyOf(moduleB), moduleA, keyOf(moduleA))
+    ) {
+      ;[moduleA, moduleB] = [moduleB, moduleA]
+    }
+
     const primaryKeys = Object.keys(link[moduleA])
-    const moduleAKey = primaryKeys.join(",")
-    const moduleBKey = Object.keys(link[moduleB]).join(",")
+    const moduleAKey = keyOf(moduleA)
+    const moduleBKey = keyOf(moduleB)
 
     return {
       moduleA,

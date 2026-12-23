@@ -71,6 +71,7 @@ export const ProductInventoryLinkModule = {
       foreignKeyData?: string
     ) => {}
   ),
+  dismiss: jest.fn(async () => []),
   list: jest.fn(async () => []),
   softDelete: jest.fn(() => {}),
 }
