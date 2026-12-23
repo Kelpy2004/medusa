@@ -3027,8 +3027,10 @@ export default class ProductModuleService
 
     const result = [...created, ...updated]
     const allProducts = await this.baseRepository_.serialize<
-      ProductTypes.ProductDTO[] | ProductTypes.ProductDTO
+      ProductTypes.ProductDTO[]
     >(result)
+
+    await this.filterAndSortOptions(allProducts, sharedContext)
 
     return Array.isArray(data) ? allProducts : allProducts[0]
   }

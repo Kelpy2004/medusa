@@ -1393,6 +1393,58 @@ moduleIntegrationTestRunner<IProductModuleService>({
         })
       })
 
+      describe("upsert", function () {
+        it("should only return the option values linked to the product", async () => {
+          const sharedOption = await service.createProductOptions({
+            title: "UpsertSubset",
+            values: ["up-a", "up-b", "up-c"],
+          })
+          const valueIds = sharedOption.values
+            .filter((v) => v.value !== "up-c")
+            .map((v) => v.id)
+
+          const created = await service.createProducts({
+            title: "Upsert subset product",
+            options: [{ id: sharedOption.id, value_ids: valueIds }],
+            variants: [{ title: "vA", options: { UpsertSubset: "up-a" } }],
+          })
+
+          const [upserted] = await service.upsertProducts([
+            {
+              id: created.id,
+              variants: [{ id: created.variants[0].id, title: "vA updated" }],
+            },
+          ])
+
+          expect(upserted.options[0].values.map((v) => v.value)).toEqual([
+            "up-a",
+            "up-b",
+          ])
+        })
+
+        it("should return the values of an option linked by the same call", async () => {
+          const [first, second] = await service.createProductOptions([
+            { title: "UpsertFirst", is_exclusive: false, values: ["f-a"] },
+            { title: "UpsertSecond", is_exclusive: false, values: ["s-a"] },
+          ])
+          const created = await service.createProducts({
+            title: "Upsert linked option product",
+            options: [{ id: first.id }],
+          })
+
+          const [upserted] = await service.upsertProducts([
+            { id: created.id, option_ids: [second.id, first.id], variants: [] },
+          ])
+
+          expect(
+            upserted.options.map((o) => [o.title, o.values.map((v) => v.value)])
+          ).toEqual([
+            ["UpsertSecond", ["s-a"]],
+            ["UpsertFirst", ["f-a"]],
+          ])
+        })
+      })
+
       describe("softDelete", function () {
         let images = [{ url: "image-1" }]
         it("should soft delete a product and its cascaded relations", async () => {
