@@ -46,11 +46,6 @@ export interface FindOrCreateCustomerOutputStepOutput {
   email?: string | null
 }
 
-interface StepCompensateInput {
-  customer?: CustomerDTO
-  customerWasCreated: boolean
-}
-
 async function fetchCustomerById(
   customerId: string,
   container: MedusaContainer
@@ -101,15 +96,10 @@ export const findOrCreateCustomerStep = createStep(
   findOrCreateCustomerStepId,
   async (data: FindOrCreateCustomerStepInput, { container }) => {
     if (!isDefined(data.customerId) && !isDefined(data.email)) {
-      return new StepResponse(
-        {
-          customer: undefined,
-          email: undefined,
-        },
-        {
-          customerWasCreated: false,
-        }
-      )
+      return new StepResponse({
+        customer: undefined,
+        email: undefined,
+      })
     }
 
     const service = container.resolve<ICustomerModuleService>(Modules.CUSTOMER)
@@ -119,7 +109,6 @@ export const findOrCreateCustomerStep = createStep(
       email: null,
     }
     let originalCustomer: CustomerDTO | null = null
-    let customerWasCreated = false
 
     if (data.customerId) {
       originalCustomer = await fetchCustomerById(data.customerId, container)
@@ -143,9 +132,7 @@ export const findOrCreateCustomerStep = createStep(
         customerData.customer = customer
         customerData.email = customer.email
 
-        return new StepResponse(customerData, {
-          customerWasCreated,
-        })
+        return new StepResponse(customerData)
       }
 
       if (customer && customer.email !== validatedEmail) {
@@ -159,7 +146,6 @@ export const findOrCreateCustomerStep = createStep(
       if (!customer) {
         try {
           customer = await service.createCustomers({ email: validatedEmail })
-          customerWasCreated = true
         } catch (error) {
           // a parallel request may have just created this guest, skip the cache to see it
           ;[customer] = await service.listCustomers(
@@ -173,26 +159,11 @@ export const findOrCreateCustomerStep = createStep(
         }
       }
 
-      originalCustomer = customer
-
       customerData.customer = customer
       customerData.email = customer.email
     }
 
-    return new StepResponse(customerData, {
-      customer: originalCustomer,
-      customerWasCreated,
-    })
-  },
-  async (compData, { container }) => {
-    const { customer, customerWasCreated } = compData as StepCompensateInput
-
-    if (!customerWasCreated || !customer?.id) {
-      return
-    }
-
-    const service = container.resolve<ICustomerModuleService>(Modules.CUSTOMER)
-
-    await service.deleteCustomers(customer.id)
+    // a created guest is kept if the workflow fails, another cart may already use it
+    return new StepResponse(customerData)
   }
 )

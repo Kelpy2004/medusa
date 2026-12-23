@@ -1351,7 +1351,7 @@ medusaIntegrationTestRunner({
         })
 
         describe("compensation", () => {
-          it("should delete created customer if cart-creation fails", async () => {
+          it("should keep the created guest customer if cart-creation fails", async () => {
             expect.assertions(2)
             const workflow = await failAfterWorkflow(
               createCartWorkflow,
@@ -1380,7 +1380,7 @@ medusaIntegrationTestRunner({
               email: "tony@stark-industries.com",
             })
 
-            expect(customers).toHaveLength(0)
+            expect(customers).toHaveLength(1)
           })
 
           it("should not delete existing customer if cart-creation fails", async () => {
