@@ -1325,6 +1325,31 @@ medusaIntegrationTestRunner({
           })
         })
 
+        it("should use the same guest customer for carts created in parallel with a new email", async () => {
+          const email = "parallel@stark-industries.com"
+
+          const runs = await Promise.all(
+            Array.from({ length: 5 }, () =>
+              createCartWorkflow(appContainer).run({
+                input: { email },
+                throwOnError: false,
+              })
+            )
+          )
+
+          expect(runs.flatMap(({ errors }) => errors)).toEqual([])
+
+          const customers = await customerModule.listCustomers({ email })
+          expect(customers).toHaveLength(1)
+
+          const carts = await cartModuleService.listCarts({
+            id: runs.map(({ result }) => result.id),
+          })
+          expect(carts.map((cart) => cart.customer_id)).toEqual(
+            Array(5).fill(customers[0].id)
+          )
+        })
+
         describe("compensation", () => {
           it("should delete created customer if cart-creation fails", async () => {
             expect.assertions(2)

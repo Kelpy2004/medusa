@@ -157,8 +157,20 @@ export const findOrCreateCustomerStep = createStep(
       }
 
       if (!customer) {
-        customer = await service.createCustomers({ email: validatedEmail })
-        customerWasCreated = true
+        try {
+          customer = await service.createCustomers({ email: validatedEmail })
+          customerWasCreated = true
+        } catch (error) {
+          // a parallel request may have just created this guest, skip the cache to see it
+          ;[customer] = await service.listCustomers(
+            { email: validatedEmail, has_account: false },
+            { relations: ["groups"] }
+          )
+
+          if (!customer) {
+            throw error
+          }
+        }
       }
 
       originalCustomer = customer
